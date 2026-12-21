@@ -1,0 +1,271 @@
+---
+title: "Etcd is a simple KV store"
+description: "etcd is a widely used distributed key value store"
+date: "Nov 30 2026"
+---
+
+import { Image } from "astro:assets";
+import myImage from "../../assets/etcd-kv-store.png";
+import CollapsibleTextarea from "../../components/collapsible-textarea.astro";
+import etcdStartupLog from "../../data/etcd-startup.log?raw";
+
+<Image src={myImage} alt="Product screenshot" />
+
+Databases have become more and more intriguing component to me lately and exploring how different databases work is quite interesting.
+On a high level, databases can be classified into relational databases and nosql databases. I would argue that exploring a relational database such as Postgres,
+understanding its internals on an implentation standpoint is a bit harder task as the non functional requirement and functional requirement of
+an RDBMS is vast. As a first step towards getting deeper into DB internals, I thought etcd would be a great choice for understanding how a storage 
+engine works even if it is a key-value store which comes under the purview of nosql databases
+
+__etcd__ is a widely used distributed key value store available today. It has become very popular because Kubernetes uses it to store cluster configurations
+and other metadata. etcd guarentess realiability and strong consistency; which means that the database is available and fault tolerent, also provides provision to fetch latest 
+value written for most recent reads. Consistency is one of the main feature provided by the database, it implements linearizable consistency model along
+with serializable consistency model for reads. Linearizability is what ensures strong read-after-write consistency in etcd.
+
+The intention of this blog is to understand how an etcd node starts, by analysing its startup logs and figure out the building blocks of the system. 
+
+## Building blocks
+
+On a high level, etcd can be seen as an amalgamation of these three components : 
+1. __gRPC API's__
+
+    gRPC API's acts as the facet to the entire etcd system. All database related actions and configuration activities
+    can be carried out using the API's exposed. Etcd also offers a cli tool for performing actions, internally the cli 
+    uses the gRPC API's to communicate with the etcd server.
+
+2. __bblot storage engine__
+
+    Etcd uses bbolt storage engine to actually store the data in the disk. bblot is a B+tree based storage engine. Data 
+    is stored in the disk as B+tree and uses memory mapping, ie it utilises OS page cache for enabling faster data access. 
+    bbolt only supports one writer at a time but it allows multiple readers to access the data simultaniously. 
+    Concurrency is ensured using the copy-on-write strategy that it uses while writing the data to the file.
+
+3. __Raft subsystem with WAL__ 
+
+    Raft enables the system to stay distributed and it contributes to its reliability also.
+    It makes sure that the system is fault-tolerant even during a network paritition or if there are 
+    partial node failures within the cluster. The history of all writes to the etcd system is kept in the Write-Ahead-Logs
+    within the etcd node. This WAL entries helps the failed nodes within the cluster to evaluate and catch up with the
+    latest values stored in the leader node when they become live again.
+
+## Looking deeper into startup logs
+
+This is the log from a single etcd node started from a Macbook Air with the following specifications :
+
+- Chip: Apple M1
+- Total Number of Cores: 8 (4 Performance and 4 Efficiency)
+- Memory: 8 GB
+
+<CollapsibleTextarea
+  label="View etcd startup logs"
+  text={etcdStartupLog}
+/>
+
+Log entries can be disected into multiple sections to identify what happens under the hood.
+
+### Server startup configuration 
+
+etcd.go initiates the server startup with the following configs
+```JSON
+{
+    "level": "info",
+    "ts": "2026-11-28T20:49:44.671612+0530",
+    "caller": "embed/etcd.go:325",
+    "msg": "starting an etcd server",
+    "etcd-version": "3.8.0-alpha.0",
+    "git-sha": "80dfedef5",
+    "go-version": "go1.26.6",
+    "go-os": "darwin",
+    "go-arch": "arm64",
+    "max-cpu-set": 8,
+    "max-cpu-available": 8,
+    "member-initialized": true,
+    "name": "default",
+    "data-dir": "default.etcd",
+    "wal-dir": "",
+    "wal-dir-dedicated": "",
+    "member-dir": "default.etcd/member",
+    "force-new-cluster": false,
+    "heartbeat-interval": "100ms",
+    "election-timeout": "1s",
+    "initial-election-tick-advance": true,
+    "snapshot-count": 10000,
+    "max-wals": 5,
+    "max-snapshots": 5,
+    "snapshot-catchup-entries": 5000,
+    "initial-advertise-peer-urls": [
+        "http://localhost:2380"
+    ],
+    "listen-peer-urls": [
+        "http://localhost:2380"
+    ],
+    "advertise-client-urls": [
+        "http://localhost:2379"
+    ],
+    "listen-client-urls": [
+        "http://localhost:2379"
+    ],
+    "listen-metrics-urls": [],
+    "local-address": "",
+    "cors": [
+        "*"
+    ],
+    "host-whitelist": [
+        "*"
+    ],
+    "initial-cluster": "",
+    "initial-cluster-state": "new",
+    "initial-cluster-token": "",
+    "quota-backend-bytes": 2147483648,
+    "max-request-bytes": 1572864,
+    "max-concurrent-streams": 4294967295,
+    "pre-vote": true,
+    "feature-gates": "",
+    "initial-corrupt-check": false,
+    "corrupt-check-time-interval": "0s",
+    "compact-check-time-interval": "1m0s",
+    "auto-compaction-mode": "periodic",
+    "auto-compaction-retention": "0s",
+    "auto-compaction-interval": "0s",
+    "discovery-token": "",
+    "discovery-endpoints": "",
+    "discovery-dial-timeout": "2s",
+    "discovery-request-timeout": "5s",
+    "discovery-keepalive-time": "2s",
+    "discovery-keepalive-timeout": "6s",
+    "discovery-insecure-transport": true,
+    "discovery-insecure-skip-tls-verify": false,
+    "discovery-cert": "",
+    "discovery-key": "",
+    "discovery-cacert": "",
+    "discovery-user": "",
+    "downgrade-check-interval": "5s",
+    "max-learners": 1,
+    "v2-deprecation": "write-only"
+}
+```
+
+- what is the need for initial-advertise-peer-urls and listen-peer-urls ?
+- why initial-advertise-peer-urls and listen-peer-urls are the same ? 
+- what is the need for advertise-client-urls and listen-client-urls ?
+- why advertise-client-urls and listen-client-urls are the same ?
+- Why is etcd http server url and advertise-client-urls and listen-client-urls the same ?
+- what is the difference between peers and clients ?
+
+
+
+
+### Bootstrapping bbolt storage engine
+
+```JSON
+{"logger":"bbolt","caller":"backend/backend.go:213","msg":"Opening db file (default.etcd/member/snap/db) with mode -rw------- and with options: {Timeout: 0s, NoGrowSync: false, NoFreelistSync: false, PreLoadFreelist: false, FreelistType: hashmap, ReadOnly: false, MmapFlags: 0, InitialMmapSize: 10737418240, PageSize: 0, MaxSize: 0, NoSync: false, OpenFile: 0x0, Mlock: false, Logger: 0x21f4d580a258, NoStatistics: false}"}
+{"logger":"bbolt","caller":"bbolt@v1.5.0/db.go:327","msg":"Opening bbolt db (default.etcd/member/snap/db) successfully"}
+{"caller":"storage/backend.go:80","msg":"opened backend db","path":"default.etcd/member/snap/db","took":"1.321958ms"}
+{"caller":"etcdserver/bootstrap.go:249","msg":"restore consistentIndex","index":7}
+{"caller":"etcdserver/bootstrap.go:432","msg":"constructed a snapshot from WAL record","snapshot-index":0,"snapshot-size":6,"confState":"<nil>","walSnaps-count":1}
+```
+
+The etcd node has already been created before, hence the server tries to open already existing db file from the default path default.etcd
+as mentioned in the configuration listed above. __-rw-------__ is the linux permission for the file, it implies that the server has read and
+write access to the database file.
+
+bbolt uses B+tree to organise data in the disk. It uses the mmap functionality of the operation system to map the file refereces in the disk directly
+to the application process's virtual address space. This approach makes it easier to perform file operations. For concurrency control, it follows
+the copy-on-write approach, ie whenever a write happens in the database it creates a copy of the page to do the new inserts so that older
+page can still be used by the readers. It maintains a freelist data structure to track the free pages that are not referenced after a copy of
+the page has been created for write operation. freelist can be internally implemeted using multiple data structures, it can be a linkedlist,
+a bitmap etc. bbolt uses an hashmap as mentioned by the __FreelistType: hashmap__ configuration.
+
+### Bootstrapping Raft
+
+```JSON
+{"caller":"etcdserver/bootstrap.go:121","msg":"bootstrapping raft"}
+{"logger":"raft","caller":"v3@v3.7.0/raft.go:1985","msg":"8e9e05c52164694d switched to configuration voters=(8e9e05c52164694d)"}
+{"logger":"raft","caller":"v3@v3.7.0/raft.go:897","msg":"8e9e05c52164694d became follower at term 2"}
+{"logger":"raft","caller":"v3@v3.7.0/raft.go:495","msg":"newRaft 8e9e05c52164694d [peers: [8e9e05c52164694d], term: 2, commit: 7, applied: 0, lastindex: 7, lastterm: 2]"}
+{"caller":"membership/cluster.go:417","msg":"ignore already added member","cluster-id":"cdf818194e3a8c32","local-member-id":"8e9e05c52164694d","added-peer-id":"8e9e05c52164694d","added-peer-peer-urls":["http://localhost:2380"],"added-peer-is-learner":false}
+{"caller":"fileutil/purge.go:49","msg":"started to purge file","dir":"default.etcd/member/wal","suffix":"wal","max":5,"interval":"30s"}
+{"caller":"membership/cluster.go:593","msg":"updated cluster version","cluster-id":"cdf818194e3a8c32","local-member-id":"8e9e05c52164694d","from":"3.8","to":"3.8"}
+{"logger":"raft","caller":"v3@v3.7.0/raft.go:988","msg":"8e9e05c52164694d is starting a new election at term 2"}
+{"logger":"raft","caller":"v3@v3.7.0/raft.go:930","msg":"8e9e05c52164694d became pre-candidate at term 2"}
+{"logger":"raft","caller":"v3@v3.7.0/raft.go:1077","msg":"8e9e05c52164694d received MsgPreVoteResp from 8e9e05c52164694d at term 2"}
+{"logger":"raft","caller":"v3@v3.7.0/raft.go:1698","msg":"8e9e05c52164694d has received 1 MsgPreVoteResp votes and 0 vote rejections"}
+{"logger":"raft","caller":"v3@v3.7.0/raft.go:912","msg":"8e9e05c52164694d became candidate at term 3"}
+{"logger":"raft","caller":"v3@v3.7.0/raft.go:1077","msg":"8e9e05c52164694d received MsgVoteResp from 8e9e05c52164694d at term 3"}
+{"logger":"raft","caller":"v3@v3.7.0/raft.go:1698","msg":"8e9e05c52164694d has received 1 MsgVoteResp votes and 0 vote rejections"}
+{"logger":"raft","caller":"v3@v3.7.0/raft.go:970","msg":"8e9e05c52164694d became leader at term 3"}
+{"logger":"raft","caller":"v3@v3.7.0/node.go:370","msg":"raft.node: 8e9e05c52164694d elected leader 8e9e05c52164694d at term 3"}
+{"caller":"etcdserver/server.go:1811","msg":"published local member to cluster through raft","local-member-id":"8e9e05c52164694d","local-member-attributes":"{Name:default ClientURLs:[http://localhost:2379]}","cluster-id":"cdf818194e3a8c32","publish-timeout":"7s"}
+```
+
+Raft is a widely used consensus protocol in distrubuted systems. etcd uses it to ensure that the database is consistent. It uses leader-follower
+startegy to manage the nodes in the cluster. Every node in a Raft cluster has either of these states; leader state, follower state or
+candidate state and they will also have a replicated log of entries. As etcd is a database, these replicated log will store the latest value
+of the key written to etcd and hence it becomes the write ahead log of the entire database. To keep all the follower nodes in sync, leader will
+periodically send heatbeat signals to those nodes. The latest value written to the leader is also distributed to other nodes throught the same
+heart beat signal. A value will be persisted in the database only if majority of the nodes in the cluster agrees to commit it, once majority
+of the nodes agrees we conclude that the quorum is satisfied. For a cluster of N nodes, we need minimum of __N/2 + 1__ nodes to commit the
+value into the disk. 
+
+A leader is identified within a cluster by conducting election. All raft nodes in the cluster will manage two main configurations; election
+timeout and term. This election timeout will be different for different nodes in the cluster, the value will be off by a small delta value.
+Once a node crosses its election timeout value, it becomes a candidate and announces an election in that term. It votes for itself and asks the
+other nodes for votes. Once majority votes are received, then the candidate becomes a leadder and starts propagating heatbeat signals. If a leader
+stops sending heatbeat signals to other nodes, then any other node whose election timeout is expired can start an election to become a leader.
+
+
+The above mentioned log gives the picture of Raft protocol in action. This example is limited to just one node, so this cannot be considered as 
+really great example to explain its working. But still the log explain how an election is carried out. The cluster bootstraps from the WAL with 
+its already assigned cluster-id and member-id. The member __8e9e05c52164694d__ starts an election by becoming a candidate. During an election
+a candidate can vote for itself and it can receive votes from other members as well. Multiple terms of election happens until a node is elected
+as leader. Here __8e9e05c52164694d__ elects itself as the leader and starts to accept requets.
+
+
+
+### Server ready to accept traffic
+
+```JSON
+{"caller":"etcdserver/server.go:1811","msg":"published local member to cluster through raft","local-member-id":"8e9e05c52164694d","local-member-attributes":"{Name:default ClientURLs:[http://localhost:2379]}","cluster-id":"cdf818194e3a8c32","publish-timeout":"7s"}
+{"caller":"embed/serve.go:139","msg":"ready to serve client requests"}
+{"caller":"etcdmain/main.go:44","msg":"notifying init daemon"}
+{"caller":"etcdmain/main.go:50","msg":"successfully notified init daemon"}
+{"caller":"v3rpc/health.go:63","msg":"grpc service status changed","service":"","status":"SERVING"}
+{"caller":"embed/serve.go:222","msg":"serving client traffic insecurely; this is strongly discouraged!","traffic":"grpc+http","address":"127.0.0.1:2379"}
+```
+
+After initiating the server startup, 
+
+- System first bootstraps the storage engine
+- Bootstraps WAL
+- Bootstraps Raft
+- Bootstraps the server
+    - etcd cluster is setup
+    - Leader is elected and follower is setup
+    - gRPC server is started
+
+tell at each step the system starts each functionalities.
+
+Comment on how read path works
+
+Comment on how write path works
+
+## Conclusion
+
+When we think about a simple key value store, its easy to arrive at a conclusion to use a simple hashmap plugged into a web server.
+A hashmap saves data as mapping between its key and value, most programming languages has standard libraries that provides the imprememtation.
+But things get complicated when we think about consistency, availablity and durability. If availablity
+needs to be adderssed, we would definitely try to add more machines that holds the same data. Once we decide to add another machine for
+replication and fault tolerence the entire problem statement becomes radically different even though we trying to build a "simple"
+key value store. If we try to address durability, then an in-memory data structure will not suffice, we may have to write the data into disk.
+If we try to address consistency aspect of the database with multiple nodes in place, then we need protocols to ensure that. Etcd is 
+a right example for such a system. The database cluster can have multiple machines connected to each other, but it abstracts a lot of distributed
+computing work it does in the backgroud to make users feel that it's just a simple KV store. We just tried to skim through the aspects of the database 
+by taking a look at its startup logs, more in-depth implementation details will be discussed in the coming blogs!. 
+
+----
+
+## References
+
+- https://github.com/etcd-io/etcd
+- https://raft.github.io/
+- https://github.com/etcd-io/bbolt
