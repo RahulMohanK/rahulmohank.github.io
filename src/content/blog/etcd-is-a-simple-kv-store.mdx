@@ -145,12 +145,38 @@ etcd.go initiates the server startup with the following configs
 }
 ```
 
+etcd has a set of configuration that is uses for boostraapping its server. These configurations are essential to start each
+componenets within the database for it to become fully operational. I used Go version 1.26.6 to start the project in the machine.
+Language version and machine details can be understood from these settings:
+
+go-version : "go1.26.6", go-os : "darwin", go-arch : "arm64", "max-cpu-set": 8, "max-cpu-available": 8
+
+etcd provides provision to specify name for the member and the data, WAL and member directories.The metadata information of the 
+cluster can be understood from the setting :
+
+name: "default", data-dir : "default.etcd", wal-dir: "", "wal-dir-dedicated": "", member-dir: "default.etcd/member"
+
+These are critical configuration for Raft :
+
+heartbeat-interval: "100ms", election-timeout: "1s", initial-election-tick-advance: true
+
+It exposes few sets of urls that are used for accessing the cluster.
+
 - what is the need for initial-advertise-peer-urls and listen-peer-urls ?
 - why initial-advertise-peer-urls and listen-peer-urls are the same ? 
 - what is the need for advertise-client-urls and listen-client-urls ?
 - why advertise-client-urls and listen-client-urls are the same ?
 - Why is etcd http server url and advertise-client-urls and listen-client-urls the same ?
 - what is the difference between peers and clients ?
+
+initial-advertise-peer-urls: ["http://localhost:2380"],"listen-peer-urls": ["http://localhost:2380"],
+"advertise-client-urls": ["http://localhost:2379"],"listen-client-urls": ["http://localhost:2379"]
+
+etcd defines a hardlimit for the data it will store in its nodes.
+
+quota-backend-bytes: 2147483648, max-request-bytes: 1572864, max-concurrent-streams: 4294967295
+
+
 
 
 
