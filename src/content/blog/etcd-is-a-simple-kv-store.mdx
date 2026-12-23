@@ -26,7 +26,7 @@ The intention of this blog is to understand how an etcd node starts, by analysin
 
 ## Building blocks
 
-On a high level, etcd can be seen as an amalgamation of these three components : 
+On a high level, etcd can be seen as an combination of these three components : 
 1. __gRPC API's__
 
     gRPC API's acts as the facet to the entire etcd system. All database related actions and configuration activities
@@ -61,7 +61,8 @@ This is the log from a single etcd node started from a Macbook Air with the foll
   text={etcdStartupLog}
 />
 
-Log entries can be disected into multiple sections to identify what happens under the hood.
+Log entries can be disected into multiple sections to identify what happens under the hood. These are the major steps that happens
+when an etcd node starts : 
 
 ### Server startup configuration 
 
@@ -145,40 +146,36 @@ etcd.go initiates the server startup with the following configs
 }
 ```
 
-etcd has a set of configuration that is uses for boostraapping its server. These configurations are essential to start each
-componenets within the database for it to become fully operational. I used Go version 1.26.6 to start the project in the machine.
-Language version and machine details can be understood from these settings:
+etcd has a set of configuration that it uses for bootrapping the server. These configurations are essential to start each
+componenets within the database and to become fully operational. We will try to explain few configurations used by the DB and its use.
+I used Go version 1.26.6 to start the project in my machine. Language version and machine details can be understood from these settings:
 
 go-version : "go1.26.6", go-os : "darwin", go-arch : "arm64", "max-cpu-set": 8, "max-cpu-available": 8
 
-etcd provides provision to specify name for the member and the data, WAL and member directories.The metadata information of the 
-cluster can be understood from the setting :
+etcd provides provision to specify name for the member and the data, WAL and member directories.If no name is mentioned, it uses
+"default" as its node name. Similarly the data directory where the db file resides will be in default.etcd when not mentioned explicitly.
+The metadata information of the cluster can be understood from the setting :
 
 name: "default", data-dir : "default.etcd", wal-dir: "", "wal-dir-dedicated": "", member-dir: "default.etcd/member"
 
-These are critical configuration for Raft :
+Each node in etcd is a Raft member. Based on the protocol's specification, election-timeout defines the time for which a node waits 
+to start an election if it does not receive a heartbeat signal from the leader. The interval at which leader sends heatbeat 
+to the follower is specified by heartbeat-interval setting. These are critical configuration for Raft :
 
 heartbeat-interval: "100ms", election-timeout: "1s", initial-election-tick-advance: true
 
-It exposes few sets of urls that are used for accessing the cluster.
-
-- what is the need for initial-advertise-peer-urls and listen-peer-urls ?
-- why initial-advertise-peer-urls and listen-peer-urls are the same ? 
-- what is the need for advertise-client-urls and listen-client-urls ?
-- why advertise-client-urls and listen-client-urls are the same ?
-- Why is etcd http server url and advertise-client-urls and listen-client-urls the same ?
-- what is the difference between peers and clients ?
+It exposes few sets of urls that are used for accessing the cluster. listen-peer-urls defines the local binding address that is used
+for peer to peer communication. listen-client-urls defines the local binding address that is used by client to connect to the node.
+initial-advertise-peer-urls and advertise-client-urls are urls that is exposed to the network for peer to peer communication and for 
+client to communicate with the node respectively. Every url mentioned here is pointing to localhost as its default address.
 
 initial-advertise-peer-urls: ["http://localhost:2380"],"listen-peer-urls": ["http://localhost:2380"],
 "advertise-client-urls": ["http://localhost:2379"],"listen-client-urls": ["http://localhost:2379"]
 
-etcd defines a hardlimit for the data it will store in its nodes.
+etcd defines a hardlimit for the request size and the storage size. Maximum request size supported is 1.5MB (1572864) and the default
+storage size limit is 2GB (2147483648) which can be extended upto 8GB.
 
 quota-backend-bytes: 2147483648, max-request-bytes: 1572864, max-concurrent-streams: 4294967295
-
-
-
-
 
 
 ### Bootstrapping bbolt storage engine
@@ -259,21 +256,15 @@ as leader. Here __8e9e05c52164694d__ elects itself as the leader and starts to a
 {"caller":"embed/serve.go:222","msg":"serving client traffic insecurely; this is strongly discouraged!","traffic":"grpc+http","address":"127.0.0.1:2379"}
 ```
 
-After initiating the server startup, 
+If data is already written to the disk of a node, etcd starts the database by restoring the value from the WAL. Once the storage engine
+and the Raft is setup, then the server becomes ready to accept traffic from its clients.
 
-- System first bootstraps the storage engine
-- Bootstraps WAL
-- Bootstraps Raft
-- Bootstraps the server
-    - etcd cluster is setup
-    - Leader is elected and follower is setup
-    - gRPC server is started
-
-tell at each step the system starts each functionalities.
-
-Comment on how read path works
-
-Comment on how write path works
+Since this is a single-node etcd cluster, reads and writes are straightforward. While writing the data, client calls the gRPC api,
+it persists the data within the Raft WAL, once the data is commited in the log then the server saves it into the bbolt storage engine and
+responds back to the client. If it is a linearizable read, the server checks with Raft to ensure that it can safely serve the latest committed data.
+Once Raft confirms this, the server retrieves the data from the bbolt storage engine and responds to the client.
+If it is a serializable read, the server skips the Raft confirmation and directly retrieves the data from the local bbolt storage engine and responds to the client. 
+This read may not always reflect the latest committed data
 
 ## Conclusion
 
