@@ -279,7 +279,7 @@ replication and fault tolerance the entire problem statement becomes radically d
 key value store. If we try to address durability, then an in-memory data structure will not suffice, we may have to write the data into disk.
 If we try to address consistency aspect of the database with multiple nodes in place, then we need protocols to ensure that. Etcd is 
 a right example for such a system. The database cluster can have multiple machines connected to each other, but it abstracts a lot of distributed
-computing work it does in the background to make users feel that it's just a simple KV store.So, is etcd just a simple KV store? It's simple to use, 
+computing work it does in the background to make users feel that it's just a simple KV store. So, is etcd just a simple KV store? It's simple to use, 
 but a storage engine, a consensus protocol and a write-ahead log are all at work underneath. We just tried to skim through the aspects of the database 
 by taking a look at its startup logs, more in-depth implementation details will be discussed in the coming blogs!. 
 
