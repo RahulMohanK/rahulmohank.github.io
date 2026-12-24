@@ -1,7 +1,7 @@
 ---
-title: "Etcd is a simple KV store"
+title: "etcd is a \"simple\" KV store"
 description: "etcd is a widely used distributed key value store"
-date: "Nov 30 2026"
+date: "Dec 24 2026"
 ---
 
 import { Image } from "astro:assets";
@@ -13,16 +13,17 @@ import etcdStartupLog from "../../data/etcd-startup.log?raw";
 
 Databases have become more and more intriguing component to me lately and exploring how different databases work is quite interesting.
 On a high level, databases can be classified into relational databases and nosql databases. I would argue that exploring a relational database such as Postgres,
-understanding its internals on an implentation standpoint is a bit harder task as the non functional requirement and functional requirement of
+understanding its internals on an implementation standpoint is a bit harder task as the non functional requirement and functional requirement of
 an RDBMS is vast. As a first step towards getting deeper into DB internals, I thought etcd would be a great choice for understanding how a storage 
 engine works even if it is a key-value store which comes under the purview of nosql databases
 
 __etcd__ is a widely used distributed key value store available today. It has become very popular because Kubernetes uses it to store cluster configurations
-and other metadata. etcd guarentess realiability and strong consistency; which means that the database is available and fault tolerent, also provides provision to fetch latest 
+and other metadata. etcd guarantees reliability and strong consistency; which means that the database is available and fault tolerant, also provides provision to fetch latest 
 value written for most recent reads. Consistency is one of the main feature provided by the database, it implements linearizable consistency model along
 with serializable consistency model for reads. Linearizability is what ensures strong read-after-write consistency in etcd.
 
-The intention of this blog is to understand how an etcd node starts, by analysing its startup logs and figure out the building blocks of the system. 
+On the surface, etcd looks like a simple KV store. But is that all there is to it ? In this blog, we'll walk through the startup logs of an etcd node to understand how it starts 
+and to get to know the building blocks of the system.
 
 ## Building blocks
 
@@ -33,24 +34,24 @@ On a high level, etcd can be seen as an combination of these three components :
     can be carried out using the API's exposed. Etcd also offers a cli tool for performing actions, internally the cli 
     uses the gRPC API's to communicate with the etcd server.
 
-2. __bblot storage engine__
+2. __bbolt storage engine__
 
-    Etcd uses bbolt storage engine to actually store the data in the disk. bblot is a B+tree based storage engine. Data 
-    is stored in the disk as B+tree and uses memory mapping, ie it utilises OS page cache for enabling faster data access. 
-    bbolt only supports one writer at a time but it allows multiple readers to access the data simultaniously. 
+    Etcd uses bbolt storage engine to actually store the data in the disk. bbolt is a B+tree based storage engine. Data 
+    is stored in the disk as B+tree and uses memory mapping, ie it utilizes OS page cache for enabling faster data access. 
+    bbolt only supports one writer at a time but it allows multiple readers to access the data simultaneously. 
     Concurrency is ensured using the copy-on-write strategy that it uses while writing the data to the file.
 
 3. __Raft subsystem with WAL__ 
 
     Raft enables the system to stay distributed and it contributes to its reliability also.
-    It makes sure that the system is fault-tolerant even during a network paritition or if there are 
-    partial node failures within the cluster. The history of all writes to the etcd system is kept in the Write-Ahead-Logs
-    within the etcd node. This WAL entries helps the failed nodes within the cluster to evaluate and catch up with the
+    It makes sure that the system is fault-tolerant even during a network partition or if there are 
+    partial node failures within the cluster. The history of data writes to the etcd system is kept in the Write-Ahead-Logs
+    within the etcd node(older entries are eventually purged after snapshots are taken). This WAL entries helps the failed nodes within the cluster to evaluate and catch up with the
     latest values stored in the leader node when they become live again.
 
 ## Looking deeper into startup logs
 
-This is the log from a single etcd node started from a Macbook Air with the following specifications :
+This is the log from a single etcd node restarted from a Macbook Air machine with the following specifications :
 
 - Chip: Apple M1
 - Total Number of Cores: 8 (4 Performance and 4 Efficiency)
@@ -61,7 +62,7 @@ This is the log from a single etcd node started from a Macbook Air with the foll
   text={etcdStartupLog}
 />
 
-Log entries can be disected into multiple sections to identify what happens under the hood. These are the major steps that happens
+Log entries can be dissected into multiple sections to identify what happens under the hood. These are the major steps that happens
 when an etcd node starts : 
 
 ### Server startup configuration 
@@ -146,8 +147,8 @@ etcd.go initiates the server startup with the following configs
 }
 ```
 
-etcd has a set of configuration that it uses for bootrapping the server. These configurations are essential to start each
-componenets within the database and to become fully operational. We will try to explain few configurations used by the DB and its use.
+etcd has a set of configuration that it uses for bootstrapping the server. These configurations are essential to start each
+components within the database and to become fully operational. We will try to explain few configurations used by the DB and its use.
 I used Go version 1.26.6 to start the project in my machine. Language version and machine details can be understood from these settings:
 
 go-version : "go1.26.6", go-os : "darwin", go-arch : "arm64", "max-cpu-set": 8, "max-cpu-available": 8
@@ -159,7 +160,7 @@ The metadata information of the cluster can be understood from the setting :
 name: "default", data-dir : "default.etcd", wal-dir: "", "wal-dir-dedicated": "", member-dir: "default.etcd/member"
 
 Each node in etcd is a Raft member. Based on the protocol's specification, election-timeout defines the time for which a node waits 
-to start an election if it does not receive a heartbeat signal from the leader. The interval at which leader sends heatbeat 
+to start an election if it does not receive a heartbeat signal from the leader. The interval at which leader sends heartbeat 
 to the follower is specified by heartbeat-interval setting. These are critical configuration for Raft :
 
 heartbeat-interval: "100ms", election-timeout: "1s", initial-election-tick-advance: true
@@ -172,7 +173,7 @@ client to communicate with the node respectively. Every url mentioned here is po
 initial-advertise-peer-urls: ["http://localhost:2380"],"listen-peer-urls": ["http://localhost:2380"],
 "advertise-client-urls": ["http://localhost:2379"],"listen-client-urls": ["http://localhost:2379"]
 
-etcd defines a hardlimit for the request size and the storage size. Maximum request size supported is 1.5MB (1572864) and the default
+etcd defines a limits for the request size and the storage size. Maximum request size supported is 1.5MB (1572864) and the default
 storage size limit is 2GB (2147483648) which can be extended upto 8GB.
 
 quota-backend-bytes: 2147483648, max-request-bytes: 1572864, max-concurrent-streams: 4294967295
@@ -192,11 +193,11 @@ The etcd node has already been created before, hence the server tries to open al
 as mentioned in the configuration listed above. __-rw-------__ is the linux permission for the file, it implies that the server has read and
 write access to the database file.
 
-bbolt uses B+tree to organise data in the disk. It uses the mmap functionality of the operation system to map the file refereces in the disk directly
+bbolt uses B+tree to organize data in the disk. It uses the mmap functionality of the operation system to map the file references in the disk directly
 to the application process's virtual address space. This approach makes it easier to perform file operations. For concurrency control, it follows
 the copy-on-write approach, ie whenever a write happens in the database it creates a copy of the page to do the new inserts so that older
 page can still be used by the readers. It maintains a freelist data structure to track the free pages that are not referenced after a copy of
-the page has been created for write operation. freelist can be internally implemeted using multiple data structures, it can be a linkedlist,
+the page has been created for write operation. freelist can be internally implemented using multiple data structures, it can be a linkedlist,
 a bitmap etc. bbolt uses an hashmap as mentioned by the __FreelistType: hashmap__ configuration.
 
 ### Bootstrapping Raft
@@ -221,27 +222,29 @@ a bitmap etc. bbolt uses an hashmap as mentioned by the __FreelistType: hashmap_
 {"caller":"etcdserver/server.go:1811","msg":"published local member to cluster through raft","local-member-id":"8e9e05c52164694d","local-member-attributes":"{Name:default ClientURLs:[http://localhost:2379]}","cluster-id":"cdf818194e3a8c32","publish-timeout":"7s"}
 ```
 
-Raft is a widely used consensus protocol in distrubuted systems. etcd uses it to ensure that the database is consistent. It uses leader-follower
-startegy to manage the nodes in the cluster. Every node in a Raft cluster has either of these states; leader state, follower state or
+Raft is a widely used consensus protocol in distributed systems. etcd uses it to ensure that the database is consistent. It uses leader-follower
+strategy to manage the nodes in the cluster. Every node in a Raft cluster has either of these states; leader state, follower state or
 candidate state and they will also have a replicated log of entries. As etcd is a database, these replicated log will store the latest value
-of the key written to etcd and hence it becomes the write ahead log of the entire database. To keep all the follower nodes in sync, leader will
-periodically send heatbeat signals to those nodes. The latest value written to the leader is also distributed to other nodes throught the same
-heart beat signal. A value will be persisted in the database only if majority of the nodes in the cluster agrees to commit it, once majority
-of the nodes agrees we conclude that the quorum is satisfied. For a cluster of N nodes, we need minimum of __N/2 + 1__ nodes to commit the
+of the key written to etcd and hence it becomes the write ahead log of the entire database.  To assert that a node is still a leader, it will
+periodically send heartbeat signals to those other nodes. To keep all the follower nodes in sync, latest value written to the leader is distributed to other nodes 
+through AppendEntries messages. A value will be persisted in the database only if majority of the nodes in the cluster agrees to commit it, once majority
+of the nodes agrees we conclude that the quorum is satisfied. For a cluster of __N__ nodes, we need minimum of __[N/2] + 1__ nodes to commit the
 value into the disk. 
 
 A leader is identified within a cluster by conducting election. All raft nodes in the cluster will manage two main configurations; election
-timeout and term. This election timeout will be different for different nodes in the cluster, the value will be off by a small delta value.
-Once a node crosses its election timeout value, it becomes a candidate and announces an election in that term. It votes for itself and asks the
-other nodes for votes. Once majority votes are received, then the candidate becomes a leadder and starts propagating heatbeat signals. If a leader
-stops sending heatbeat signals to other nodes, then any other node whose election timeout is expired can start an election to become a leader.
+timeout and term. The election timeout is randomized, so it usually differs from node to node.
+Once a node crosses its election timeout value, With pre-vote enabled, it first checks whether it could win; if so,
+it becomes a candidate, moves to a new term, votes for itself and asks the other nodes for their votes. Once majority votes are received, then the 
+candidate becomes a leader and starts propagating heartbeat signals. If a leader stops sending heartbeat signals to other nodes, then any other node whose 
+election timeout is expired can start an election to become a leader.
 
 
 The above mentioned log gives the picture of Raft protocol in action. This example is limited to just one node, so this cannot be considered as 
 really great example to explain its working. But still the log explain how an election is carried out. The cluster bootstraps from the WAL with 
-its already assigned cluster-id and member-id. The member __8e9e05c52164694d__ starts an election by becoming a candidate. During an election
-a candidate can vote for itself and it can receive votes from other members as well. Multiple terms of election happens until a node is elected
-as leader. Here __8e9e05c52164694d__ elects itself as the leader and starts to accept requets.
+its already assigned cluster-id and member-id. The member _8e9e05c52164694d_ comes back at term 2 with its log intact, holds an election
+even though it's the only member, and becomes leader at term 3. During an election a candidate can vote for itself and it can receive votes from 
+other members as well. Multiple terms of election happens until a node is elected as leader. Here _8e9e05c52164694d_ elects itself as the leader
+and starts to accept requests.
 
 
 
@@ -256,27 +259,28 @@ as leader. Here __8e9e05c52164694d__ elects itself as the leader and starts to a
 {"caller":"embed/serve.go:222","msg":"serving client traffic insecurely; this is strongly discouraged!","traffic":"grpc+http","address":"127.0.0.1:2379"}
 ```
 
-If data is already written to the disk of a node, etcd starts the database by restoring the value from the WAL. Once the storage engine
+If data is already written to the node's disk, etcd starts from the existing database file and replays any newer entries from the WAL. Once the storage engine
 and the Raft is setup, then the server becomes ready to accept traffic from its clients.
 
 Since this is a single-node etcd cluster, reads and writes are straightforward. While writing the data, client calls the gRPC api,
-it persists the data within the Raft WAL, once the data is commited in the log then the server saves it into the bbolt storage engine and
+it persists the data within the Raft WAL, once the data is committed in the log then the server saves it into the bbolt storage engine and
 responds back to the client. If it is a linearizable read, the server checks with Raft to ensure that it can safely serve the latest committed data.
 Once Raft confirms this, the server retrieves the data from the bbolt storage engine and responds to the client.
 If it is a serializable read, the server skips the Raft confirmation and directly retrieves the data from the local bbolt storage engine and responds to the client. 
-This read may not always reflect the latest committed data
+This read may not always reflect the latest committed data.
 
 ## Conclusion
 
 When we think about a simple key value store, its easy to arrive at a conclusion to use a simple hashmap plugged into a web server.
-A hashmap saves data as mapping between its key and value, most programming languages has standard libraries that provides the imprememtation.
-But things get complicated when we think about consistency, availablity and durability. If availablity
-needs to be adderssed, we would definitely try to add more machines that holds the same data. Once we decide to add another machine for
-replication and fault tolerence the entire problem statement becomes radically different even though we trying to build a "simple"
+A hashmap saves data as mapping between its key and value, most programming languages has standard libraries that provides the implementation.
+But things get complicated when we think about consistency, availability and durability. If availability
+needs to be addressed, we would definitely try to add more machines that holds the same data. Once we decide to add another machine for
+replication and fault tolerance the entire problem statement becomes radically different even though we trying to build a "simple"
 key value store. If we try to address durability, then an in-memory data structure will not suffice, we may have to write the data into disk.
 If we try to address consistency aspect of the database with multiple nodes in place, then we need protocols to ensure that. Etcd is 
 a right example for such a system. The database cluster can have multiple machines connected to each other, but it abstracts a lot of distributed
-computing work it does in the backgroud to make users feel that it's just a simple KV store. We just tried to skim through the aspects of the database 
+computing work it does in the background to make users feel that it's just a simple KV store. So, is etcd just a simple KV store? It's simple to use, 
+but a storage engine, a consensus protocol and a write-ahead log are all at work underneath. We just tried to skim through the aspects of the database 
 by taking a look at its startup logs, more in-depth implementation details will be discussed in the coming blogs!. 
 
 ----
