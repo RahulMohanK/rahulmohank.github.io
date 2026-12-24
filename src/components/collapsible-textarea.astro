@@ -1,0 +1,135 @@
+---
+type Props = {
+  label: string;
+  text: string;
+  open?: boolean;
+};
+
+const { label, text, open = false } = Astro.props;
+---
+
+<details class="collapsible-textarea" open={open}>
+  <summary class="collapsible-textarea__summary">
+    <span>{label}</span>
+    <svg
+      class="collapsible-textarea__chevron"
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <polyline points="6 9 12 15 18 9"></polyline>
+    </svg>
+  </summary>
+  <div class="collapsible-textarea__content">
+    <textarea
+      class="collapsible-textarea__field"
+      readonly
+      aria-label={label}
+      spellcheck="false"
+      rows="14"
+    >{text}</textarea>
+  </div>
+</details>
+
+<style>
+  .collapsible-textarea {
+    margin: 1.75rem 0;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--card);
+    overflow: hidden;
+  }
+
+  .collapsible-textarea__summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.875rem 1rem;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    color: var(--active);
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.4;
+    transition: background-color 0.2s ease;
+  }
+
+  .collapsible-textarea__summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .collapsible-textarea__summary:hover {
+    background: rgba(0, 0, 0, 0.03);
+  }
+
+  .collapsible-textarea__summary:focus-visible {
+    outline: 2px solid var(--active);
+    outline-offset: -2px;
+  }
+
+  .collapsible-textarea__chevron {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    transition: transform 0.2s ease;
+  }
+
+  .collapsible-textarea[open] .collapsible-textarea__chevron {
+    transform: rotate(180deg);
+  }
+
+  .collapsible-textarea__content {
+    padding: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .collapsible-textarea__field {
+    display: block;
+    width: 100%;
+    min-height: 14rem;
+    max-height: 70vh;
+    padding: 0.875rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--active);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    overflow: auto;
+    resize: vertical;
+    tab-size: 2;
+  }
+
+  .collapsible-textarea__field:focus-visible {
+    outline: 2px solid var(--active);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 640px) {
+    .collapsible-textarea__summary {
+      padding: 0.75rem 0.875rem;
+      font-size: 0.9rem;
+    }
+
+    .collapsible-textarea__content {
+      padding: 0.5rem;
+    }
+
+    .collapsible-textarea__field {
+      min-height: 12rem;
+      padding: 0.75rem;
+      font-size: 0.75rem;
+    }
+  }
+</style>
