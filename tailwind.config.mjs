@@ -9,8 +9,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["Inter", ...defaultTheme.fontFamily.sans],
-        serif: ["Lora", ...defaultTheme.fontFamily.serif],
+        sans: ["Inter", "Noto Sans Malayalam", ...defaultTheme.fontFamily.sans],
+        serif: ["Lora", "Noto Sans Malayalam", ...defaultTheme.fontFamily.serif],
       },
     },
   },
