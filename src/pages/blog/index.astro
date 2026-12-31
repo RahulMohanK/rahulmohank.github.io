@@ -1,16 +1,13 @@
 ---
-import Header from "../../components/header.astro"
-import Footer from "../../components/footer.astro"
 import PageLayout from "../../layouts/blog-layout.astro";
 import Container from "../../components/container.astro";
 import ArrowCard from "../../components/arrow-card.astro";
 import { type CollectionEntry, getCollection } from "astro:content";
 
-
 const data = (await getCollection("blog"))
   .filter((post : any) => !post.data.draft)
   .sort((a:any, b:any) => b.data.date.valueOf() - a.data.date.valueOf());
-  
+
 type Acc = {
   [year: string]: CollectionEntry<"blog">[];
 }
@@ -24,24 +21,12 @@ const posts = data.reduce((acc: Acc, post: any) => {
     return acc;
   }, {});
 
-const years = Object.keys(posts).sort((a, b) => parseInt(b) - parseInt(a)); 
+const years = Object.keys(posts).sort((a, b) => parseInt(b) - parseInt(a));
 ---
-<html>
-    <head>
-      <meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.png" />
-    <meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-    </head>
-    <body>
-        <Header/>
-        <!-- <section id="panel-home" class="panel" role="tabpanel" aria-labelledby="tab-home"> -->
-                <PageLayout title={"sdfsdf"} description={"sdsdfsdf"}>
+
+<PageLayout title="Blog | Rahul Mohan K" description="Blog posts by Rahul Mohan K">
   <Container>
     <div class="space-y-10">
-      <!-- <div class="animate font-semibold text-black dark:text-white">
-        Blog
-      </div> -->
       <div class="space-y-4">
         {years.map(year => (
           <section class="animate space-y-4">
@@ -65,7 +50,3 @@ const years = Object.keys(posts).sort((a, b) => parseInt(b) - parseInt(a));
     </div>
   </Container>
 </PageLayout>
-        <!-- </section> -->
-        <Footer/>
-    </body>
-</html>
